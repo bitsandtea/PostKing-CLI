@@ -4,7 +4,9 @@ import { Command } from "commander";
 import { LANGUAGE_FLAG_DESCRIPTION, SUPPORTED_LANGUAGE_CODES } from "./constants";
 import { loginWithPasswordCommand, meCommand, registerCommand } from "./commands/auth";
 import { authorsSetDefaultCommand, authorsCreateCommand, authorsGenerateCommand, authorsListCommand, authorsUpdateCommand, categoriesCreateCommand, categoriesListCommand } from "./commands/authors";
-import { blogsCreateCommand, blogsDeleteCommand, blogsGenerateCommand, blogsListCommand, blogsPublishCommand, blogsRefreshCommand, blogsStatusCommand, blogsViewCommand } from "./commands/blogs";
+import { redirectsCreateCommand, redirectsDeleteCommand, redirectsListCommand } from "./commands/redirects";
+import { REDIRECT_TO_HELP } from "./lib/redirects";
+import { blogsCreateCommand, blogsDeleteCommand, blogsEditCommand, blogsGenerateCommand, blogsListCommand, blogsPublishCommand, blogsRefreshCommand, blogsStatusCommand, blogsViewCommand } from "./commands/blogs";
 import { jobsListCommand } from "./commands/jobs";
 import { pendingStatusCommand } from "./commands/pending";
 import { exitIfPending } from "./api-error";
@@ -40,6 +42,7 @@ import {
   lpSideDeleteCommand,
   lpSideEditCommand,
   lpSideGenerateWithWaitCommand,
+  lpSideFooterLabelCommand,
   lpSideListCommand,
   lpSideSectionCommand,
   lpSideStateCommand,
@@ -50,6 +53,7 @@ import {
   lpVersionsListCommand,
   lpVersionsViewCommand,
   lpVibeCommand,
+  lpVibeApplyCommand,
   lpVibeStatusCommand,
   lpViewCommand,
 } from "./commands/lp";
@@ -58,7 +62,7 @@ import { lpSideTranslateCommand, lpSideTranslationsCommand } from "./commands/lp
 import { postsApproveCommand, postsCalendarCommand, postsCancelCommand, postsCreateCommand, postsDeleteCommand, postsGenerateBatchCommand, postsGenerateCommand, postsListCommand, postsRescheduleCommand, postsScheduleCommand, postsViewCommand } from "./commands/posts";
 import { publicationsCreateCommand, publicationsListCommand, publicationsSetHostingCommand } from "./commands/publications";
 import { repurposeCommand } from "./commands/repurpose";
-import { seoBriefsApproveCommand, seoBriefsBulkApproveCommand, seoBriefsGenerateCommand, seoBriefsGenerateOneCommand, seoBriefsListCommand, seoBriefsRegenerateCommand, seoBriefsRejectCommand, seoBriefsViewCommand, seoCannibalizationReportCommand, seoCategorizeCommand, seoCheckCannibalizationCommand, seoClusterCommand, seoClustersApproveCommand, seoClustersBulkApproveCommand, seoClustersBulkRejectCommand, seoClustersGenerateCommand, seoClustersListCommand, seoClustersRejectCommand, seoClustersRestoreCommand, seoClustersUnapproveCommand, seoCompetitorCommand, seoGapCommand, seoGenerateCommand, seoKeywordsCommand, seoKeywordsDeleteCommand, seoKeywordsEditCommand, seoKeywordsListCommand, seoLinkHealthCommand, seoMarketCommand, seoMarketSetCommand, CURATED_MARKET_CODES, MARKET_HELP, seoPublishCommand, seoResearchEstimateCommand, seoRoadmapBriefCommand, seoRoadmapCommand, seoRoadmapDeleteCommand, seoRoadmapEditCommand, seoRoadmapViewCommand, seoSearchDataCommand, seoSearchDataReconcileCommand, seoSeedsCommand, seoStatsCommand, seoWriteCommand } from "./commands/seo";
+import { seoBriefsApproveCommand, seoBriefsBulkApproveCommand, seoBriefsGenerateCommand, seoBriefsGenerateOneCommand, seoBriefsListCommand, seoBriefsRegenerateCommand, seoBriefsRejectCommand, seoBriefsViewCommand, seoCannibalizationReportCommand, seoCategorizeCommand, seoCheckCannibalizationCommand, seoClusterCommand, seoClustersApproveCommand, seoClustersBulkApproveCommand, seoClustersBulkRejectCommand, seoClustersGenerateCommand, seoClustersListCommand, seoClustersRejectCommand, seoClustersRestoreCommand, seoClustersUnapproveCommand, seoCompetitorCommand, seoGapCommand, seoGenerateCommand, seoKeywordsCommand, seoKeywordsDeleteCommand, seoKeywordsEditCommand, seoKeywordsListCommand, seoLinkHealthCommand, seoMarketCommand, seoMarketSetCommand, seoSourcesCommand, seoSourcesSetCommand, CURATED_MARKET_CODES, MARKET_HELP, seoPublishCommand, seoResearchEstimateCommand, seoRoadmapBriefCommand, seoRoadmapCommand, seoRoadmapDeleteCommand, seoRoadmapEditCommand, seoRoadmapViewCommand, seoSearchDataCommand, seoSearchDataReconcileCommand, seoSeedsCommand, seoStatsCommand, seoWriteCommand } from "./commands/seo";
 import { competitorsAddCommand, competitorsComparisonCommand, competitorsComparisonRecomputeCommand, competitorsDeleteCommand, competitorsImportCommand, competitorsListCommand, competitorsRefreshCommand, competitorsSampleCommand } from "./commands/competitors";
 import { socialConnectPlatformCommand } from "./commands/social-extra";
 import { socialCheckCommand, socialConnectCommand, socialDisconnectCommand } from "./commands/social";
@@ -74,6 +78,8 @@ import {
   searchPerformanceSourcesCommand,
   searchPerformanceWorklistCommand,
 } from "./commands/search-performance";
+import { searchGoogleAiCommand } from "./commands/search-google-ai";
+import { searchPerformanceIndexCheckCommand, searchPerformanceIndexStatusCommand } from "./commands/index-status";
 import {
   socialPerformanceHistoryCommand,
   socialPerformanceOverviewCommand,
@@ -1088,8 +1094,17 @@ blogs
 
 blogs
   .command("delete <articleId>")
-  .description("Delete a blog article.")
-  .action((id) => blogsDeleteCommand(id));
+  .description("Delete a blog article. A live article auto-301s to the closest article unless --redirect-to says otherwise.")
+  .option("--redirect-to <target>", REDIRECT_TO_HELP)
+  .action((id, opts) => blogsDeleteCommand(id, opts));
+
+blogs
+  .command("edit <articleId>")
+  .description("Unpublish an article and/or set its robots directive.")
+  .option("--unpublish", "Set status back to draft (auto-301s the live URL unless --redirect-to says otherwise)")
+  .option("--redirect-to <target>", REDIRECT_TO_HELP)
+  .option("--robots <directive>", "index,follow | noindex,follow | index,nofollow | noindex,nofollow")
+  .action((id, opts) => blogsEditCommand(id, opts));
 
 blogs
   .command("refresh <blogId>")
@@ -1311,6 +1326,7 @@ lp
   .description("Update landing page metadata or trigger an AI edit pass.")
   .option("--title <title>", "New title")
   .option("--instructions <text>", "AI editing instructions")
+  .option("--robots <directive>", "index,follow | noindex,follow | index,nofollow | noindex,nofollow")
   .action((slug, opts) => lpEditCommand(slug, opts));
 lp
   .command("publish <slug>")
@@ -1323,8 +1339,9 @@ lp
   .action((slug, opts) => lpViewCommand(slug, opts));
 lp
   .command("delete <slug>")
-  .description("Permanently delete a landing page.")
+  .description("Permanently delete a landing page. No redirect unless --redirect-to is given.")
   .option("--destructive", "Required confirmation flag")
+  .option("--redirect-to <target>", "Where the LP root goes: a URL or /path (301), or \"gone\" (410). Explicit only for landing pages.")
   .option("--json", "Emit raw JSON payload")
   .action((slug, opts) => lpDeleteCommand(slug, opts));
 
@@ -1373,6 +1390,8 @@ lpSide
   .command("edit <slug> <sideKey>")
   .description("Edit a side-page via AI instructions.")
   .option("--instructions <text>", "AI editing instructions")
+  .option("--robots <directive>", "index,follow | noindex,follow | index,nofollow | noindex,nofollow")
+  .option("--redirect-to <target>", REDIRECT_TO_HELP)
   .action((slug, sideKey, opts) => lpSideEditCommand(slug, sideKey, opts));
 lpSide
   .command("view <slug> <sideKey>")
@@ -1381,8 +1400,9 @@ lpSide
   .action((slug, sideKey, opts) => lpSideViewCommand(slug, sideKey, opts));
 lpSide
   .command("delete <slug> <sideKey>")
-  .description("Permanently delete a side-page.")
+  .description("Permanently delete a side-page. A live page auto-301s to the LP root unless --redirect-to says otherwise.")
   .option("--destructive", "Required confirmation flag")
+  .option("--redirect-to <target>", REDIRECT_TO_HELP)
   .option("--json", "Emit raw JSON payload")
   .action((slug, sideKey, opts) => lpSideDeleteCommand(slug, sideKey, opts));
 
@@ -1407,9 +1427,17 @@ lpSide
   .command("state <slug> <sideKey>")
   .description("Publish or unpublish a side-page.")
   .option("--publish", "Publish the side-page")
-  .option("--unpublish", "Unpublish the side-page")
+  .option("--unpublish", "Unpublish the side-page (auto-301s to the LP root unless --redirect-to says otherwise)")
+  .option("--redirect-to <target>", REDIRECT_TO_HELP + " Only with --unpublish.")
   .option("--json", "Emit raw JSON payload")
   .action((slug, sideKey, opts) => lpSideStateCommand(slug, sideKey, opts));
+
+lpSide
+  .command("footer-label <slug> <sideKey> [label]")
+  .description("Set the short footer link label of a side-page (replaces its name in auto footer columns, max 60 chars). Live immediately.")
+  .option("--clear", "Remove the label so the page name is used again")
+  .option("--json", "Emit raw JSON payload")
+  .action((slug, sideKey, label, opts) => lpSideFooterLabelCommand(slug, sideKey, label, opts));
 
 lpSide
   .command("status <slug> <operationId>")
@@ -1432,15 +1460,17 @@ const lpVibe = lp
   .command("vibe")
   .description("AI vibe-edit a landing page or check vibe-edit status.")
   .argument("<slug>", "Landing page slug to vibe-edit")
-  .requiredOption("--instructions <text>", "What to change about the landing page")
+  .option("--instructions <text>", "What to change about the landing page (required unless --rerun-of is set)")
+  .option("--rerun-of <operationId>", "Free re-run of a stale, never-applied edit (no credits; repeats its original instructions)")
   .option("--scope <scope>", "Edit scope: full | section")
   .option("--section-id <id>", "Section ID (required when --scope=section)")
   .option("--language <code>", LANGUAGE_FLAG_DESCRIPTION)
-  .option("--wait", "Poll until the edit completes (up to 120s)")
+  .option("--wait", "Poll until the edit completes (up to 11 minutes)")
   .option("--json", "Emit raw JSON payload")
-  .action((slug: string, opts: { instructions: string; scope?: string; sectionId?: string; language?: string; wait?: boolean; json?: boolean }) =>
+  .action((slug: string, opts: { instructions?: string; rerunOf?: string; scope?: string; sectionId?: string; language?: string; wait?: boolean; json?: boolean }) =>
     lpVibeCommand(slug, {
       instructions: opts.instructions,
+      rerunOf: opts.rerunOf,
       scope: opts.scope,
       sectionId: opts.sectionId,
       language: opts.language,
@@ -1455,13 +1485,20 @@ lpVibe
   .option("--json", "Emit raw JSON payload")
   .action((slug, operationId, opts) => lpVibeStatusCommand(slug, operationId, opts));
 
+lpVibe
+  .command("apply <slug> <sessionId>")
+  .description("Apply every change of a completed vibe edit to the draft (does not publish).")
+  .option("--force", "Apply even if the draft has moved on since the edit was made")
+  .option("--json", "Emit raw JSON payload")
+  .action((slug, sessionId, opts) => lpVibeApplyCommand(slug, sessionId, opts));
+
 // ─── lp set ───────────────────────────────────────────────────────────────────
 lp
   .command("set <slug>")
-  .description("Manually set landing page content, title, and/or metadata (no AI).")
+  .description("Manually set the landing page title and/or settings (no AI). Body text is edited per section.")
   .option("--title <text>", "New title for the landing page")
-  .option("--file <path>", "Path to markdown/HTML file for content (use - for stdin)")
-  .option("--metadata-file <path>", "Path to JSON file with metadata fields")
+  .option("--file <path>", "Not supported (body text is edited per section)")
+  .option("--metadata-file <path>", "Path to JSON file with page settings (pageName, googleAnalyticsId, ...)")
   .option("--json", "Emit raw JSON payload")
   .action((slug, opts) => lpSetCommand(slug, {
     title: opts.title as string | undefined,
@@ -2017,6 +2054,34 @@ seoMarket
   .option("--json", "Emit raw JSON payload")
   .action((opts) => seoMarketSetCommand(opts));
 
+const seoSources = seo
+  .command("sources")
+  .description(
+    "Read the brand's source link policy — which sites SEO articles may link to. With the policy ON (default)\n" +
+    "articles only link primary sources (government/regulator, academic, original research, standards bodies,\n" +
+    "a platform's own docs, the brand's own pages), never competitors, other vendors, user posts or video sites.\n" +
+    "Pass --check <url> to ask whether one link would be allowed. Requires a paid plan."
+  )
+  .option("--brand <id>")
+  .option("--check <url>", "Check whether this URL would be allowed")
+  .option("--json", "Emit raw JSON payload")
+  .action((opts) => seoSourcesCommand(opts));
+
+seoSources
+  .command("set")
+  .description(
+    "Update the source link policy. Only the flags you pass change; --allow / --block REPLACE that whole list\n" +
+    "(comma-separated domains or URLs; blocked wins over allowed). Affects future briefs, articles and refreshes only.\n" +
+    "Requires a paid plan."
+  )
+  .option("--brand <id>")
+  .option("--on", "Only link to primary sources (default)")
+  .option("--off", "Allow any source not otherwise blocked")
+  .option("--allow <domains>", "Always-allow domains, comma-separated (empty string clears)")
+  .option("--block <domains>", "Never-link domains, comma-separated (empty string clears)")
+  .option("--json", "Emit raw JSON payload")
+  .action((opts) => seoSourcesSetCommand(opts));
+
 // ─── visuals ─────────────────────────────────────────────────────────────────
 const visuals = program
   .command("visuals")
@@ -2249,6 +2314,31 @@ social
   .requiredOption("--platform <platform>", "linkedin | x | instagram | threads | facebook")
   .action((opts) => socialConnectPlatformCommand(opts));
 
+// ─── redirects ───────────────────────────────────────────────────────────────
+const redirects = program.command("redirects").description("Manage URL redirects for the active brand.");
+
+redirects
+  .command("create <source> [target]")
+  .description("Create or replace a redirect. <source> is a /path or full URL; [target] is required unless --status 410.")
+  .option("--status <code>", "301 (default), 302 or 410")
+  .option("--json", "Emit raw JSON payload")
+  .action((source, target, opts) => redirectsCreateCommand(source, target, opts));
+
+redirects
+  .command("list")
+  .description("List redirects (manual and auto-created).")
+  .option("--limit <n>", "Page size")
+  .option("--cursor <cursor>", "nextCursor from the previous page")
+  .option("--content-type <type>", "article | side_page | landing_page")
+  .option("--content-id <id>", "Only redirects created for this content id")
+  .option("--json", "Emit raw JSON payload")
+  .action((opts) => redirectsListCommand(opts));
+
+redirects
+  .command("delete <id>")
+  .description("Delete a redirect by id.")
+  .action((id) => redirectsDeleteCommand(id));
+
 // ─── competitors ─────────────────────────────────────────────────────────────
 const competitors = program
   .command("competitors")
@@ -2329,7 +2419,7 @@ socialPerformance
   .option("--brand <id>", "Brand id (defaults to active brand)")
   .option("--days <n>", "7 | 28 | 90 | 180 | 480 (default: 28)")
   .option("--platform <platform>", "x | facebook | linkedin | linkedin_company | threads | instagram")
-  .option("--sections <list>", "Comma list of summary,accounts,topPosts,timeseries,cadence (default) plus opt-in bottomPosts,bestTimes,byTheme,byFormat")
+  .option("--sections <list>", "Comma list of summary,accounts,topPosts,timeseries,cadence (default) plus opt-in bottomPosts,bestTimes,byTheme,byFormat,search")
   .option("--json", "Emit raw JSON payload")
   .action((opts) => socialPerformanceOverviewCommand(opts));
 
@@ -2432,6 +2522,18 @@ searchPerformance
   .action((opts) => searchPerformanceWorklistCommand(opts));
 
 searchPerformance
+  .command("google-ai")
+  .description(
+    "Google AI Overviews + AI Mode clicks and impressions from Search Console: AI vs classic totals, top pages in AI answers, and our probe vs Google (no position or query data exists for AI).\n" +
+    "Wraps GET /api/agent/v1/brands/{brandId}/search-performance/google-ai"
+  )
+  .option("--brand <id>", "Brand id (defaults to active brand)")
+  .option("--days <n>", "7 | 28 | 90 | 180 (default: 28)")
+  .option("--limit <n>", "Max top pages (default: 10 shown, 50 fetched)")
+  .option("--json", "Emit raw JSON payload")
+  .action((opts) => searchGoogleAiCommand(opts));
+
+searchPerformance
   .command("page-journey")
   .description(
     "What visitors do on a page after they land: suggestions for what to change, drop-off by section, button click rates.\n" +
@@ -2454,6 +2556,32 @@ searchPerformance
   .option("--brand <id>", "Brand id (defaults to active brand)")
   .option("--json", "Emit raw JSON payload")
   .action((opts) => searchPerformanceSourcesCommand(opts));
+
+searchPerformance
+  .command("index-status")
+  .description(
+    "Which published pages Google has indexed, and why not for the rest (Search Console URL Inspection).\n" +
+    "Checks run automatically across the day (cap 1,500/property/day, resets midnight Pacific).\n" +
+    "Wraps GET /api/agent/v1/brands/{brandId}/search-performance/index-status"
+  )
+  .option("--brand <id>", "Brand id (defaults to active brand)")
+  .option("--bucket <bucket>", "pending | indexed | noindex_intended | blocked | page_error | other_canonical | crawled_not_indexed | discovered_not_crawled | unknown_to_google | outside_property | error")
+  .option("--content-type <type>", "article | category | side_page | landing_page | blog_index")
+  .option("--url <url>", "Exact page URL")
+  .option("--limit <n>", "Max rows (default 100, max 500)")
+  .option("--offset <n>", "Rows to skip")
+  .option("--json", "Emit raw JSON payload")
+  .action((opts) => searchPerformanceIndexStatusCommand(opts));
+
+searchPerformance
+  .command("index-check <url>")
+  .description(
+    "Re-inspect one published page with Google now. Spends 1 of the property's 1,500 daily checks.\n" +
+    "Wraps POST /api/agent/v1/brands/{brandId}/search-performance/index-status/check"
+  )
+  .option("--brand <id>", "Brand id (defaults to active brand)")
+  .option("--json", "Emit raw JSON payload")
+  .action((url, opts) => searchPerformanceIndexCheckCommand(url, opts));
 
 // ─── tools ──────────────────────────────────────────────────────────────────
 const tools = program

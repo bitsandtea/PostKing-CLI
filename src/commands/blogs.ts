@@ -4,6 +4,7 @@ import { printWebUrl } from "../output";
 import { extractApiError, printLanguageGateError, printCannibalizationGuardError } from "../api-error";
 import { validateLanguageFlag } from "../constants";
 import { pollOperation } from "../lib/operations";
+import { printRedirect, validateRobots, withRedirectTo } from "../lib/redirects";
 
 function requireBrand(): string {
   const brandId = getBrandId();
@@ -251,12 +252,41 @@ export async function blogsViewCommand(articleId: string, options: { json?: bool
   }
 }
 
-export async function blogsDeleteCommand(articleId: string): Promise<void> {
+export async function blogsDeleteCommand(articleId: string, options: { redirectTo?: string } = {}): Promise<void> {
   const client = createClient();
   const brandId = requireBrand();
   try {
-    await client.delete(`/api/agent/v1/brands/${brandId}/blogs/${articleId}`);
+    const res = await client.delete(
+      withRedirectTo(`/api/agent/v1/brands/${brandId}/blogs/${articleId}`, options.redirectTo)
+    );
     console.log(`SUCCESS: Article ${articleId} deleted.`);
+    printRedirect(res.data);
+  } catch (err) {
+    console.error(`ERROR: ${extractApiError(err)}`);
+    process.exit(1);
+  }
+}
+
+/** Unpublish (status -> draft) and/or set robots on an article. */
+export async function blogsEditCommand(
+  articleId: string,
+  options: { unpublish?: boolean; robots?: string; redirectTo?: string }
+): Promise<void> {
+  const robots = validateRobots(options.robots);
+  if (!options.unpublish && robots === undefined) {
+    console.error("ERROR: Nothing to update. Pass --unpublish and/or --robots.");
+    process.exit(1);
+  }
+  const client = createClient();
+  const brandId = requireBrand();
+  try {
+    const res = await client.patch(`/api/agent/v1/brands/${brandId}/blogs/${articleId}`, {
+      status: options.unpublish ? "draft" : undefined,
+      robots,
+      redirectTo: options.unpublish ? options.redirectTo : undefined,
+    });
+    console.log(`SUCCESS: Article ${articleId} updated.`);
+    if (options.unpublish) printRedirect(res.data);
   } catch (err) {
     console.error(`ERROR: ${extractApiError(err)}`);
     process.exit(1);

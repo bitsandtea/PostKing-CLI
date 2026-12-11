@@ -411,7 +411,7 @@ pking editor rewrite --text "Today we shipped an update." --platform x
 ```
 
 ### `pking editor humanize`
-Rewrite text to read as natural, human-written prose and reduce machine-generated signals.
+Rewrite text to read as natural, human-written prose and reduce machine-generated signals. Costs credits by length: 3 (up to 300 words), 8 (up to 1,500), 20 (up to 4,000), 35 (longer).
 
 ```bash
 pking editor humanize --text "Adaptive systems are revolutionizing the marketing industry."

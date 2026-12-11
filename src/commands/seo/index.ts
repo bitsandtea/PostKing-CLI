@@ -4,5 +4,6 @@ export * from "./briefs";
 export * from "./roadmap";
 export * from "./analysis";
 export * from "./market-settings";
+export * from "./source-policy";
 export * from "./cannibalization";
 export * from "./search-data";

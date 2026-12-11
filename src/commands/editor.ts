@@ -59,23 +59,17 @@ export async function editorHumanizeCommand(options: { text: string; platform?: 
   console.log("\n🧠 Smoothing out robotic phrasing...");
 
   try {
-    const platform = options.platform?.toLowerCase();
-    const isCustomLength = platform?.startsWith("custom:");
-    const customLimit = isCustomLength ? parseInt(platform!.split(":")[1], 10) : undefined;
-
     const res = await client.post(`/api/brands/${brandId}/humanize`, {
       text: options.text,
-      options: {
-        platform: isCustomLength ? "custom" : options.platform,
-        customCharLimit: customLimit
-      }
+      platform: options.platform?.toLowerCase(),
     });
 
     console.log("\n🪶 HUMANIZED CONTENT:");
     console.log("------------------------------------------");
-    console.log(res.data.processedText);
+    console.log(res.data.humanizedText);
     console.log("------------------------------------------");
 
+    console.log(`Credits charged: ${res.data.creditsCharged ?? 0}`);
     console.log("");
   } catch (err: any) {
     console.error("❌ ERROR: Humanization failed.");

@@ -1,8 +1,10 @@
+import { randomUUID } from "crypto";
 import { createClient } from "../client";
 import { getBrandId } from "../config";
 import { printWebUrl } from "../output";
 import { tickLine } from "../lib/ttyOutput";
 import { validateLanguageFlag } from "../constants";
+import { printRedirect, validateRobots, withRedirectTo } from "../lib/redirects";
 
 function requireBrand(): string {
   const brandId = getBrandId();
@@ -98,13 +100,15 @@ export async function lpGenerateCommand(options: {
 
 export async function lpEditCommand(
   slug: string,
-  options: { title?: string; instructions?: string }
+  options: { title?: string; instructions?: string; robots?: string }
 ): Promise<void> {
+  const robots = validateRobots(options.robots);
   const client = createClient();
   try {
     const res = await client.patch(`/api/agent/v1/landing-pages/${slug}`, {
       title: options.title,
       instructions: options.instructions,
+      robots,
     });
     console.log(`SUCCESS: Landing page ${slug} updated.`);
     printWebUrl(res.data);
@@ -250,14 +254,18 @@ export async function lpSideGenerateCommand(
 export async function lpSideEditCommand(
   slug: string,
   sideKey: string,
-  options: { instructions?: string }
+  options: { instructions?: string; robots?: string; redirectTo?: string }
 ): Promise<void> {
+  const robots = validateRobots(options.robots);
   const client = createClient();
   try {
-    await client.patch(`/api/agent/v1/landing-pages/${slug}/side-pages/${sideKey}`, {
+    const res = await client.patch(`/api/agent/v1/landing-pages/${slug}/side-pages/${sideKey}`, {
       instructions: options.instructions,
+      robots,
+      redirectTo: options.redirectTo,
     });
     console.log(`SUCCESS: Side page ${sideKey} updated.`);
+    if (res.data?.redirect) printRedirect(res.data);
   } catch (err) {
     printError(err);
     process.exit(1);
@@ -268,7 +276,7 @@ export async function lpSideEditCommand(
 
 export async function lpDeleteCommand(
   slug: string,
-  options: { destructive?: boolean; json?: boolean }
+  options: { destructive?: boolean; json?: boolean; redirectTo?: string }
 ): Promise<void> {
   if (!options.destructive) {
     console.error("ERROR: Pass --destructive to confirm deletion.");
@@ -276,9 +284,12 @@ export async function lpDeleteCommand(
   }
   const client = createClient();
   try {
-    const res = await client.delete(`/api/agent/v1/landing-pages/${slug}`);
+    const res = await client.delete(
+      withRedirectTo(`/api/agent/v1/landing-pages/${slug}`, options.redirectTo)
+    );
     if (options.json) { emitJson(res.data); return; }
     console.log(`SUCCESS: Landing page "${slug}" deleted.`);
+    printRedirect(res.data);
   } catch (err) {
     printError(err);
     process.exit(1);
@@ -288,7 +299,7 @@ export async function lpDeleteCommand(
 export async function lpSideDeleteCommand(
   slug: string,
   sideKey: string,
-  options: { destructive?: boolean; json?: boolean }
+  options: { destructive?: boolean; json?: boolean; redirectTo?: string }
 ): Promise<void> {
   if (!options.destructive) {
     console.error("ERROR: Pass --destructive to confirm deletion.");
@@ -296,9 +307,12 @@ export async function lpSideDeleteCommand(
   }
   const client = createClient();
   try {
-    const res = await client.delete(`/api/agent/v1/landing-pages/${slug}/side-pages/${sideKey}`);
+    const res = await client.delete(
+      withRedirectTo(`/api/agent/v1/landing-pages/${slug}/side-pages/${sideKey}`, options.redirectTo)
+    );
     if (options.json) { emitJson(res.data); return; }
     console.log(`SUCCESS: Side page "${sideKey}" deleted from "${slug}".`);
+    printRedirect(res.data);
   } catch (err) {
     printError(err);
     process.exit(1);
@@ -350,6 +364,7 @@ export async function lpRegenerateCommand(
     if (opId) {
       console.log(`SUCCESS: Regeneration started.`);
       console.log(`OperationId: ${opId}`);
+      if (res.data.pollUrl) console.log(`PollUrl: ${res.data.pollUrl}`);
     } else {
       console.log(`SUCCESS: Landing page "${slug}" regenerated.`);
       if (res.data.slug) console.log(`Slug: ${res.data.slug}`);
@@ -363,13 +378,15 @@ export async function lpRegenerateCommand(
 // ─── B.3 — Vibe edit ──────────────────────────────────────────────────────────
 
 const VIBE_POLL_INTERVAL_MS = 2_000;
-const VIBE_POLL_MAX_MS = 120_000;
+// The server allows an edit up to 10 minutes; wait a little longer than that.
+const VIBE_POLL_MAX_MS = 11 * 60_000;
 const VIBE_TERMINAL = new Set(["completed", "failed"]);
 
 export async function lpVibeCommand(
   slug: string,
   options: {
-    instructions: string;
+    instructions?: string;
+    rerunOf?: string;
     scope?: string;
     sectionId?: string;
     language?: string;
@@ -380,13 +397,22 @@ export async function lpVibeCommand(
   // Validate the flag before anything else — a bad code should fail with the
   // list of valid ones, not an auth error or a server 400.
   const language = validateLanguageFlag(options.language);
+  if (!options.instructions && !options.rerunOf) {
+    console.error("ERROR: --instructions is required (unless --rerun-of is set).");
+    process.exit(1);
+  }
   const client = createClient();
   try {
-    const body: Record<string, unknown> = { instructions: options.instructions };
+    const body: Record<string, unknown> = {};
+    if (options.instructions) body.instructions = options.instructions;
+    if (options.rerunOf) body.rerunOfSessionId = options.rerunOf;
     if (options.scope) body.scope = options.scope;
     if (options.sectionId) body.sectionId = options.sectionId;
     if (language) body.language = language;
-    const res = await client.post(`/api/agent/v1/landing-pages/${slug}/ai-edit`, body);
+    // One key per invocation: a retried request returns the original edit instead of charging twice.
+    const res = await client.post(`/api/agent/v1/landing-pages/${slug}/ai-edit`, body, {
+      headers: { "Idempotency-Key": randomUUID() },
+    });
     const { operationId, sessionId } = res.data as { operationId: string; sessionId?: string };
 
     if (!options.wait) {
@@ -417,8 +443,10 @@ export async function lpVibeCommand(
         if (status === "completed") {
           console.log(`\nSUCCESS: Vibe edit completed.`);
           if (poll.data.result) console.log(`Result: ${JSON.stringify(poll.data.result).slice(0, 400)}`);
+          console.log(`Next: pking lp vibe apply ${slug} ${operationId}`);
         } else {
-          console.error(`\nERROR: Vibe edit failed.`);
+          const reason = typeof poll.data.error === "string" && poll.data.error ? ` ${poll.data.error}` : "";
+          console.error(`\nERROR: Vibe edit failed.${reason}`);
           process.exit(1);
         }
         return;
@@ -427,6 +455,53 @@ export async function lpVibeCommand(
     console.error(`\nERROR: Timed out waiting for vibe edit (${VIBE_POLL_MAX_MS / 1000}s).`);
     process.exit(1);
   } catch (err) {
+    printError(err);
+    process.exit(1);
+  }
+}
+
+export async function lpVibeApplyCommand(
+  slug: string,
+  sessionId: string,
+  options: { force?: boolean; json?: boolean }
+): Promise<void> {
+  const client = createClient();
+  try {
+    const body: Record<string, unknown> = { all: true };
+    if (options.force) body.force = true;
+    const res = await client.post(
+      `/api/agent/v1/landing-pages/${slug}/ai-edit/session/${sessionId}/apply`,
+      body
+    );
+    if (options.json) { emitJson(res.data); return; }
+    if (res.data.alreadyApplied) {
+      console.log(`SUCCESS: This edit was already applied. Nothing new was written.`);
+    } else {
+      console.log(`SUCCESS: Vibe edit applied to the draft.`);
+    }
+    if (res.data.versionId !== undefined) console.log(`VersionId: ${res.data.versionId}`);
+    if (res.data.previousVersionId != null) console.log(`PreviousVersionId: ${res.data.previousVersionId}`);
+    if (Array.isArray(res.data.skippedChanges) && res.data.skippedChanges.length > 0) {
+      console.log(`Skipped (the page changed since the edit was made):`);
+      for (const c of res.data.skippedChanges as { path: string; reason: string }[]) {
+        console.log(`  ${c.path}  (${c.reason})`);
+      }
+    }
+    console.log(`Not published yet: run 'pking lp publish ${slug}' to go live.`);
+  } catch (err) {
+    const env = (err as {
+      response?: { status?: number; data?: { error?: { code?: string; details?: Record<string, unknown> } } };
+    }).response;
+    if (env?.status === 409 && env.data?.error?.code === "STALE_SESSION") {
+      const d = env.data.error.details ?? {};
+      console.error("ERROR: The page changed since this edit was made.");
+      if (d.rerunAvailable === true && typeof d.rerunOfSessionId === "string") {
+        console.error(`A free re-run is available: pking lp vibe ${slug} --rerun-of ${d.rerunOfSessionId} --wait`);
+      } else {
+        console.error(`A free re-run is not available. Start a new edit: pking lp vibe ${slug} --instructions "..."`);
+      }
+      process.exit(1);
+    }
     printError(err);
     process.exit(1);
   }
@@ -488,15 +563,20 @@ export async function lpSetCommand(
     json?: boolean;
   }
 ): Promise<void> {
-  if (!options.title && !options.file && !options.metadataFile) {
-    console.error("ERROR: Provide at least one of --title, --file, or --metadata-file.");
+  if (options.file) {
+    console.error(
+      "ERROR: Page body text cannot be set with 'pking lp set': no section shows it. Edit a section instead (for example the hero description) with the section update command."
+    );
+    process.exit(1);
+  }
+  if (!options.title && !options.metadataFile) {
+    console.error("ERROR: Provide at least one of --title or --metadata-file.");
     process.exit(1);
   }
   const client = createClient();
   try {
     const body: Record<string, unknown> = {};
     if (options.title) body.title = options.title;
-    if (options.file) body.content = await readFileOrStdin(options.file);
     if (options.metadataFile) {
       const raw = await readFileOrStdin(options.metadataFile);
       body.metadata = JSON.parse(raw) as Record<string, unknown>;
@@ -576,7 +656,7 @@ export async function lpSideSectionCommand(
 export async function lpSideStateCommand(
   slug: string,
   sideKey: string,
-  options: { publish?: boolean; unpublish?: boolean; json?: boolean }
+  options: { publish?: boolean; unpublish?: boolean; json?: boolean; redirectTo?: string }
 ): Promise<void> {
   if (!options.publish && !options.unpublish) {
     console.error("ERROR: Pass --publish or --unpublish.");
@@ -587,10 +667,53 @@ export async function lpSideStateCommand(
   try {
     const res = await client.post(
       `/api/agent/v1/landing-pages/${slug}/side-pages/${sideKey}/state`,
-      { published }
+      { published, redirectTo: published ? undefined : options.redirectTo }
     );
     if (options.json) { emitJson(res.data); return; }
     console.log(`SUCCESS: Side page "${sideKey}" is now ${published ? "published" : "unpublished"}.`);
+    if (!published) printRedirect(res.data);
+  } catch (err) {
+    printError(err);
+    process.exit(1);
+  }
+}
+
+export async function lpSideFooterLabelCommand(
+  slug: string,
+  sideKey: string,
+  label: string | undefined,
+  options: { clear?: boolean; json?: boolean }
+): Promise<void> {
+  if (!options.clear && label === undefined) {
+    console.error("ERROR: Pass a label or --clear.");
+    process.exit(1);
+  }
+  if (options.clear && label !== undefined) {
+    console.error("ERROR: Pass either a label or --clear, not both.");
+    process.exit(1);
+  }
+  const next = options.clear ? null : (label as string).trim() || null;
+  if (next && next.length > 60) {
+    console.error("ERROR: Label must be 60 characters or fewer.");
+    process.exit(1);
+  }
+  const client = createClient();
+  try {
+    const res = await client.post(`/api/agent/v1/landing-pages/${slug}/side-pages/footer-labels`, {
+      sidePageSlug: sideKey,
+      label: next,
+    });
+    if (options.json) { emitJson(res.data); return; }
+    const notFound = (res.data?.notFound ?? []) as string[];
+    if (notFound.length > 0) {
+      console.error(`ERROR: Side page "${sideKey}" not found.`);
+      process.exit(1);
+    }
+    console.log(
+      next
+        ? `SUCCESS: Footer label for "${sideKey}" set to "${next}".`
+        : `SUCCESS: Footer label for "${sideKey}" cleared (page name is used).`
+    );
   } catch (err) {
     printError(err);
     process.exit(1);

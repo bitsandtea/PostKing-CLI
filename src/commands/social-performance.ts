@@ -108,6 +108,16 @@ interface OverviewResponse {
   bestTimes?: BestTimesResponse;
   byTheme?: GroupRow[];
   byFormat?: GroupRow[];
+  search?: {
+    profiles: Array<{
+      platform: string | null; handle: string | null;
+      totals: { clicks: number; impressions: number; ctr: number | null };
+      previousTotals: { clicks: number; impressions: number; ctr: number | null };
+      bySurface: Array<{ surface: string; clicks: number; impressions: number }>;
+      ai: { clicks: number; impressions: number };
+      topPages: Array<{ page: string; clicks: number; impressions: number }>;
+    }>;
+  };
   cadence?: { targetPerWeek: number; publishedThisWeek: number; publishedLastWeek: number; streakWeeks: number };
   notes?: string[];
 }
@@ -200,6 +210,17 @@ export async function socialPerformanceOverviewCommand(options: SocialPerformanc
     if (data.byTheme) printGroups("By theme", data.byTheme.slice(0, 10));
     if (data.byFormat) printGroups("By format", data.byFormat.slice(0, 10));
     if (data.bestTimes) printBestTimes(data.bestTimes);
+    if (data.search) {
+      console.log("Google Search traffic to your profiles (AI is part of the totals, not extra):");
+      if (data.search.profiles.length === 0) console.log("  none connected\n");
+      for (const p of data.search.profiles) {
+        console.log(
+          `  ${(p.platform ?? "?").padEnd(10)}  ${truncate(p.handle ?? "—", 22).padEnd(22)}  ${fmtCount(p.totals.clicks).padStart(7)} clicks  ${fmtCount(p.totals.impressions).padStart(9)} impr.  (prev ${fmtCount(p.previousTotals.clicks)} / ${fmtCount(p.previousTotals.impressions)})  AI ${fmtCount(p.ai.clicks)} / ${fmtCount(p.ai.impressions)}`
+        );
+        for (const t of p.topPages.slice(0, 3)) console.log(`      ${truncate(t.page, 60).padEnd(60)}  ${fmtCount(t.clicks).padStart(6)}  ${fmtCount(t.impressions).padStart(8)}`);
+      }
+      console.log("");
+    }
     for (const n of data.notes ?? []) console.log(`  note: ${n}`);
     if (data.notes?.length) console.log("");
   } catch (err) {
