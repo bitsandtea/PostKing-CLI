@@ -68,7 +68,7 @@ export async function articlesGenerateCommand(options: {
     const articleId = res.data?.article?.id;
     const operationId = res.data?.operationId ?? res.data?.article?.operationId;
     if (options.json && !options.wait) { console.log(JSON.stringify(res.data, null, 2)); return; }
-    console.log(`SUCCESS: Article generation started. ID: ${articleId ?? "(unknown)"} (25 credits, text only; images are 30 credits each: pking articles images <id>)`);
+    console.log(`SUCCESS: Article generation started. ID: ${articleId ?? "(unknown)"} (25 credits, text only; images are 20 credits each: pking articles images <id>)`);
     if (options.wait && operationId) {
       await pollOperation(client, brandId, operationId, { label: "Generate article" });
       console.log(`Done. Run: pking articles get ${articleId}`);
@@ -194,7 +194,7 @@ export async function articlesImageCommand(
       { prompt: options.prompt }
     );
     if (options.json) { console.log(JSON.stringify(res.data, null, 2)); return; }
-    console.log(`SUCCESS: ${marker === 0 ? "Cover" : `Image ${marker}`} generated (30 credits). Run: pking articles get ${articleId}`);
+    console.log(`SUCCESS: ${marker === 0 ? "Cover" : `Image ${marker}`} generated (20 credits). Run: pking articles get ${articleId}`);
   } catch (err) {
     fail(err);
   }
@@ -206,7 +206,7 @@ export async function articlesImagesCommand(articleId: string, options: { json?:
   try {
     const res = await client.post(`/api/agent/v1/brands/${brandId}/social-articles/${articleId}/images/generate-all`, {});
     if (options.json) { console.log(JSON.stringify(res.data, null, 2)); return; }
-    console.log(`SUCCESS: Empty image slots generated (30 credits each). Run: pking articles get ${articleId}`);
+    console.log(`SUCCESS: Empty image slots generated (20 credits each). Run: pking articles get ${articleId}`);
   } catch (err) {
     fail(err);
   }

@@ -14,7 +14,7 @@ export async function userCreditsCommand(options: { json?: boolean } = {}): Prom
     console.log("=".repeat(32) + "\n");
 
     if (credits < 50) {
-      console.log("💡 Tip: You can top up your credits at postking.app/billing\n");
+      console.log("💡 Tip: Top up with `pking billing topup <packSku>` or at https://try.postking.app/dashboard/account/billing\n");
     }
   } catch (err: any) {
     console.error(`\n❌ ERROR: ${extractApiError(err)}\n`);

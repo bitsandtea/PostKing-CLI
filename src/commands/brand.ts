@@ -415,7 +415,7 @@ export async function brandOnboardCommand(
       console.error(`\nOnboarding failed: insufficient credits.`);
       console.error(`Required:  ${creditsRequired ?? "?"}`);
       console.error(`Available: ${creditsAvailable ?? "?"}`);
-      console.error(`Top up at https://try.postking.app/billing`);
+      console.error("Top up: `pking billing packs` then `pking billing topup <packSku>`, or open https://try.postking.app/dashboard/account/billing");
       process.exit(1);
     }
 

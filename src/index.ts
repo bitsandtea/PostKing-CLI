@@ -59,6 +59,7 @@ import {
 } from "./commands/lp";
 import { lpImportBundleCommand } from "./commands/lpImportBundle";
 import { lpSideTranslateCommand, lpSideTranslationsCommand } from "./commands/lpSideTranslations";
+import { lpRelatedPagesCommand } from "./commands/lpRelatedPages";
 import { postsApproveCommand, postsCalendarCommand, postsCancelCommand, postsCreateCommand, postsDeleteCommand, postsGenerateBatchCommand, postsGenerateCommand, postsListCommand, postsRescheduleCommand, postsScheduleCommand, postsViewCommand } from "./commands/posts";
 import { publicationsCreateCommand, publicationsListCommand, publicationsSetHostingCommand } from "./commands/publications";
 import { repurposeCommand } from "./commands/repurpose";
@@ -389,7 +390,7 @@ brand
     "keyword research, blog, and landing pages — the default sits at the domain\n" +
     "root, every other enabled language sits under /{languageCode}. With no\n" +
     "flags, prints the enabled set. Gated by the brand's plan (Trial/Legacy\n" +
-    "Growth 1, Starter (PRO) 2, Growth (ENTERPRISE) 5)."
+    "Growth 1, Starter (PRO) 2, Growth (ENTERPRISE) all supported languages)."
   )
   .option("--json", "Print the fetched languages as JSON and exit")
   .option("--add <code>", "Enable a language, e.g. --add cs")
@@ -1138,7 +1139,7 @@ const articles = program.command("articles").description("LinkedIn + X long-form
 
 articles
   .command("generate")
-  .description("Generate a LinkedIn (Pulse) or X article text only (25 credits); add images with `articles images` (30 each). A --blog source is research input only.")
+  .description("Generate a LinkedIn (Pulse) or X article text only (25 credits); add images with `articles images` (20 each). A --blog source is research input only.")
   .requiredOption("--platform <linkedin|x>", "Target platform")
   .option("--topic <text>", "What the article is about")
   .option("--blog <articleId>", "Blog article used as research input only (written fresh, never rewritten)")
@@ -1169,7 +1170,7 @@ articles
 
 articles
   .command("image <articleId>")
-  .description("Generate or regenerate ONE image (30 credits). Marker 0 is the cover.")
+  .description("Generate or regenerate ONE image (20 credits). Marker 0 is the cover.")
   .requiredOption("--marker <n>", "0 = cover, 1..N = inline image")
   .option("--prompt <text>", "Creative direction for the image")
   .option("--json", "Output raw JSON")
@@ -1177,7 +1178,7 @@ articles
 
 articles
   .command("images <articleId>")
-  .description("Generate every empty image slot (30 credits each).")
+  .description("Generate every empty image slot (20 credits each).")
   .option("--json", "Output raw JSON")
   .action((id, opts) => articlesImagesCommand(id, opts));
 
@@ -1507,6 +1508,20 @@ lp
     json: opts.json as boolean | undefined,
   }));
 
+// ─── lp related pages (cards on side pages) ──────────────────────────────────
+lp
+  .command("related-pages <slug>")
+  .description("Show or change which pages may appear in the related-page cards on side pages. New pages are eligible by default; footer and in-text links are unaffected.")
+  .option("--exclude-source <value>", "articles, features, comparisons or other (repeatable)", (v, prev: string[]) => [...(prev ?? []), v])
+  .option("--exclude-folder <value>", "Folder, e.g. subreddits (repeatable)", (v, prev: string[]) => [...(prev ?? []), v])
+  .option("--exclude-page <value>", "Side page, e.g. features/one (repeatable)", (v, prev: string[]) => [...(prev ?? []), v])
+  .option("--include-source <value>", "Undo a source exclusion (repeatable)", (v, prev: string[]) => [...(prev ?? []), v])
+  .option("--include-folder <value>", "Undo a folder exclusion (repeatable)", (v, prev: string[]) => [...(prev ?? []), v])
+  .option("--include-page <value>", "Undo a page exclusion (repeatable)", (v, prev: string[]) => [...(prev ?? []), v])
+  .option("--reset", "Clear every exclusion first")
+  .option("--json", "Emit raw JSON payload")
+  .action((slug, opts) => lpRelatedPagesCommand(slug, opts));
+
 // ─── lp distribution (hosted vs. self-hosted) ────────────────────────────────
 lp
   .command("set-distribution <slug> <distribution>")
@@ -1673,7 +1688,7 @@ seo
 seo
   .command("generate")
   .description(
-    "Pull keywords from DataForSEO for this brand's seeds (L0). Async.\n" +
+    "Pull keywords for this brand's seeds (L0). Async.\n" +
     "Pass --language to scope the run to ONE of the brand's languages\n" +
     "(110-multilingual-brand) instead of every configured market — never\n" +
     "automatic, check 'seo research-cost <language>' first."
@@ -2043,7 +2058,7 @@ seoMarket
   .command("set")
   .description(
     "Configure the brand's SEO markets (up to 3 curated (location, language) pairs). `languageCode` on\n" +
-    "each pair is DataForSEO's vocabulary, NOT PostKing's content-language codes (e.g. Brazil is \"pt\",\n" +
+    "each pair uses SEO-market codes, NOT PostKing's content-language codes (e.g. Brazil is \"pt\",\n" +
     "never \"pt-BR\") — this command only accepts the curated codes below, so that distinction is handled\n" +
     "for you. Requires a paid plan.\n" +
     MARKET_HELP

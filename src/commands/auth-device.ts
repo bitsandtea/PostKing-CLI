@@ -79,6 +79,12 @@ function clearPendingReset(): void {
   if (fs.existsSync(PENDING_RESET_FILE)) fs.unlinkSync(PENDING_RESET_FILE);
 }
 
+/** The browser asks for this code after the password is set. */
+function printApprovalCode(userCode: string): void {
+  console.log("");
+  console.log(`The page then asks for this code:  ${userCode}`);
+}
+
 function printLoginLink(pending: ReusablePendingLogin, reused: boolean): void {
   console.log(reused ? "PostKing authentication already in progress — same link as before." : "PostKing authentication started.");
   console.log("");
@@ -226,12 +232,14 @@ export async function registerStartCommand(options: {
   const client = makeAuthClient(apiUrl);
 
   let deviceCode: string;
+  let userCode: string;
 
   try {
     const codeRes = await client.post(`${apiUrl}/api/agent/auth/device/code`, {
       client_name: options.clientName || DEVICE_CLIENT_NAME,
     });
     deviceCode = codeRes.data.device_code;
+    userCode = codeRes.data.user_code;
   } catch (err: unknown) {
     const message = extractApiError(err);
     console.error(`ERROR: Failed to initiate device flow — ${message}`);
@@ -262,6 +270,7 @@ export async function registerStartCommand(options: {
   console.log("We've sent a magic link to your email address.");
   console.log("Open your inbox, click the link, and finish setup in your browser");
   console.log("(you'll set a password there).");
+  printApprovalCode(userCode);
   console.log("");
   console.log("When you've completed the browser flow, run:  pking register-finish");
   console.log("The activation link is valid for 15 minutes.");
@@ -397,12 +406,14 @@ export async function resetPasswordCommand(options: {
   const client = makeAuthClient(apiUrl);
 
   let deviceCode: string;
+  let userCode: string;
 
   try {
     const codeRes = await client.post(`${apiUrl}/api/agent/auth/device/code`, {
       client_name: options.clientName || DEVICE_CLIENT_NAME,
     });
     deviceCode = codeRes.data.device_code;
+    userCode = codeRes.data.user_code;
   } catch (err: unknown) {
     const message = extractApiError(err);
     console.error(`ERROR: Failed to initiate device flow — ${message}`);
@@ -432,6 +443,7 @@ export async function resetPasswordCommand(options: {
   console.log("");
   console.log("We've sent a reset link to your email address.");
   console.log("Open your inbox, click the link, and choose a new password.");
+  printApprovalCode(userCode);
   console.log("");
   console.log("When you've completed the browser flow, run:  pking reset-password-finish");
   console.log("The reset link is valid for 1 hour.");
