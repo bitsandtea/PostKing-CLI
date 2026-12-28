@@ -1593,10 +1593,9 @@ lp
   .command("translate <slug>")
   .description(
     "Create a new language variant of a landing page, linked into a shared\n" +
-    "translation group with the source page. Creates an empty DRAFT row only —\n" +
-    "does not translate content. Follow up with the printed pullFromSourceUrl\n" +
-    "(an ai-edit call with pullFromSource: true) to translate the source's\n" +
-    "content into the new variant."
+    "translation group with the source page, and translate the source page into\n" +
+    "it as a DRAFT. Runs in the background; costs 20 credits, refunded if it\n" +
+    "fails."
   )
   .option("--language <code>", "Language of the new variant, e.g. --language cs (required)")
   .option("--json", "Emit raw JSON payload")

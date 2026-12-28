@@ -877,10 +877,8 @@ export async function lpDraftViewCommand(
 // ─── Translations (110-multilingual-brand) ─────────────────────────────────
 // The translation group a landing page belongs to — the set of language
 // variants of the same page, linked by a shared group id. `lp translate`
-// only creates an empty DRAFT variant row (correct slug suffix + URL path
-// prefix); it does not translate content — see the response's
-// `pullFromSourceUrl` for the next step (an ai-edit call with
-// `pullFromSource: true`).
+// creates a DRAFT variant row (correct slug suffix + URL path prefix) and the
+// server translates the source page into it in the background (`operationId`).
 
 export async function lpTranslationsCommand(
   slug: string,
@@ -924,8 +922,8 @@ export async function lpTranslateCommand(
     if (options.json) { emitJson(res.data); return; }
     const d = res.data;
     console.log(`\nSUCCESS: Created "${d.languageCode}" variant of "${slug}" -> "${d.slug}" (${d.pathPrefix ?? "(default)"}).`);
-    console.log("No content yet — this is an empty draft. Next step, translate the source page's content:");
-    console.log(`  ${d.pullFromSourceUrl ?? `/api/agent/v1/landing-pages/${d.slug}/ai-edit`}  (call with pullFromSource: true)`);
+    console.log("The page is being translated in the background (20 credits, refunded if it fails).");
+    if (d.operationId) console.log(`Operation: ${d.operationId}`);
   } catch (err) {
     printError(err);
     process.exit(1);
